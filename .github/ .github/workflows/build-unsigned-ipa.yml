@@ -1,0 +1,51 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply iOS controller patch
+        run: git apply --3way ios-controller-fix.patch
+
+      - name: Install Rust & iOS target
+        run: |
+          rustup toolchain install stable
+          rustup target add aarch64-apple-ios
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project & build Rust core
+        run: |
+          scripts/build-apple.sh project
+          scripts/build-apple.sh rust ios
+
+      - name: Archive unsigned iOS app
+        run: |
+          xcodebuild archive \
+            -project apple/openOMSI.xcodeproj \
+            -scheme openOMSI \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/openOMSI.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package into .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -r build/openOMSI.xcarchive/Products/Applications/openOMSI.app build/Payload/
+          cd build && zip -r openOMSI-patched.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openOMSI-ios-ipa
+          path: build/openOMSI-patched.ipa
