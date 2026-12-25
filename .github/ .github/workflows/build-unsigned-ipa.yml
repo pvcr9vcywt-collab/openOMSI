@@ -9,7 +9,7 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -20,13 +20,15 @@ jobs:
       - name: Apply iOS controller patch
         run: git apply --3way ios-controller-fix.patch
 
-      - name: Show Xcode version
-        run: xcodebuild -version
-
       - name: Install Rust & iOS target
         run: |
           rustup toolchain install stable
           rustup target add aarch64-apple-ios
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - name: Install XcodeGen
         run: |
@@ -41,9 +43,12 @@ jobs:
 
       - name: Archive unsigned iOS app
         run: |
+          xcodebuild -list -project apple/openOMSI.xcodeproj
+          SCHEME=$(xcodebuild -list -json -project apple/openOMSI.xcodeproj | python3 -c "import json,sys; s=json.load(sys.stdin)['project']['schemes']; print(next((x for x in s if 'ios' in x.lower()), next(x for x in s if 'mac' not in x.lower())))")
+          echo "Using scheme: $SCHEME"
           xcodebuild archive \
             -project apple/openOMSI.xcodeproj \
-            -scheme openOMSI \
+            -scheme "$SCHEME" \
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath build/openOMSI.xcarchive \
@@ -54,7 +59,7 @@ jobs:
       - name: Package into .ipa
         run: |
           mkdir -p build/Payload
-          cp -R build/openOMSI.xcarchive/Products/Applications/openOMSI.app build/Payload/
+          cp -R build/openOMSI.xcarchive/Products/Applications/*.app build/Payload/
           cd build && zip -qry openOMSI-patched.ipa Payload
 
       - name: Upload IPA artifact
