@@ -1,0 +1,37 @@
+name: iOS patched build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the controller patch
+        run: git apply --3way ios-controller-fix.patch
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - name: Build the game library
+        run: scripts/build-apple.sh rust ios
+      - name: Build the app (unsigned)
+        run: |
+          brew install xcodegen
+          scripts/build-apple.sh project
+          xcodebuild -project apple/openOMSI.xcodeproj -scheme openOMSI-iOS \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build OPENOMSI_RUST_TARGET="$PWD/target" \
+            OPENOMSI_SKIP_RUST=1 CODE_SIGNING_ALLOWED=NO build
+      - name: Pack the ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/openOMSI.app Payload/
+          zip -qr openOMSI-patched.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openOMSI-patched
+          path: openOMSI-patched.ipa
