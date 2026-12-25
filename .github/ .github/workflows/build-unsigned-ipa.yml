@@ -23,9 +23,11 @@ jobs:
           rustup target add aarch64-apple-ios
 
       - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-        run: brew install xcodegen
+        run: |
+          curl -sL https://github.com -o xcodegen.zip
+          unzip -q xcodegen.zip -d /tmp/xcodegen
+          sudo mv /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          rm -rf xcodegen.zip /tmp/xcodegen
 
       - name: Generate Xcode project & build Rust core
         run: |
