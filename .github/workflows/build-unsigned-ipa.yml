@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Apply iOS controller patch
         run: git apply --3way ios-controller-fix.patch
@@ -24,7 +24,7 @@ jobs:
 
       - name: Install XcodeGen
         run: |
-          curl -sL https://github.com -o xcodegen.zip
+          curl -fSL "https://github.com" -o xcodegen.zip
           unzip -q xcodegen.zip -d /tmp/xcodegen
           sudo mv /tmp/xcodegen/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
           rm -rf xcodegen.zip /tmp/xcodegen
@@ -53,7 +53,7 @@ jobs:
           cd build && zip -r openOMSI-patched.ipa Payload
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: openOMSI-ios-ipa
           path: build/openOMSI-patched.ipa
