@@ -9,13 +9,19 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
 
       - name: Apply iOS controller patch
         run: git apply --3way ios-controller-fix.patch
+
+      - name: Show Xcode version
+        run: xcodebuild -version
 
       - name: Install Rust & iOS target
         run: |
@@ -23,9 +29,10 @@ jobs:
           rustup target add aarch64-apple-ios
 
       - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-        run: brew install xcodegen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project & build Rust core
         run: |
@@ -47,11 +54,12 @@ jobs:
       - name: Package into .ipa
         run: |
           mkdir -p build/Payload
-          cp -r build/openOMSI.xcarchive/Products/Applications/openOMSI.app build/Payload/
-          cd build && zip -r openOMSI-patched.ipa Payload
+          cp -R build/openOMSI.xcarchive/Products/Applications/openOMSI.app build/Payload/
+          cd build && zip -qry openOMSI-patched.ipa Payload
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: openOMSI-ios-ipa
           path: build/openOMSI-patched.ipa
+          if-no-files-found: error
