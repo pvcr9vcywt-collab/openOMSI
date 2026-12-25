@@ -3,9 +3,13 @@ name: Build Unsigned iOS IPA
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,12 +23,14 @@ jobs:
           rustup target add aarch64-apple-ios
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
         run: brew install xcodegen
 
       - name: Generate Xcode project & build Rust core
         run: |
-          scripts/build-apple.sh project
-          scripts/build-apple.sh rust ios
+          bash scripts/build-apple.sh project
+          bash scripts/build-apple.sh rust ios
 
       - name: Archive unsigned iOS app
         run: |
