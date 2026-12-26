@@ -1,0 +1,71 @@
+name: iOS joystick + framegen
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the controller patch
+        run: git apply --3way ios-controller-fix.patch
+      - name: Frame generation bekapcsolasa iOS-re
+        run: |
+          cat > patch.py <<'PY'
+          import pathlib
+
+          MAC = 'target_os = "macos"'
+          BOTH = 'any(target_os = "macos", target_os = "ios")'
+
+          def edit(path, old, new):
+              p = pathlib.Path(path)
+              s = p.read_text(encoding="utf-8")
+              if old not in s:
+                  raise SystemExit(f"A forras megvaltozott: {path}: {old}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+
+          for f in [
+              "crates/omsi-render/src/temporal/mod.rs",
+              "crates/omsi-render/src/temporal/frame.rs",
+              "crates/omsi-render/src/gpu/upscaler_device.rs",
+              "crates/omsi-app/src/app_events/frame/present.rs",
+              "crates/omsi-render/Cargo.toml",
+          ]:
+              edit(f, MAC, BOTH)
+
+          cfg = "crates/omsi-cfg/src/upscaler_files.rs"
+          edit(cfg,
+               'cfg!(all(target_os = "macos", target_arch = "aarch64")) && Path::new(METALFX).is_dir()\n}',
+               'cfg!(target_os = "ios")\n        || (cfg!(all(target_os = "macos", target_arch = "aarch64")) && Path::new(METALFX).is_dir())\n}')
+          edit(cfg,
+               "*PRESENT.get_or_init(|| {\n        metalfx_present()",
+               '*PRESENT.get_or_init(|| {\n        if cfg!(target_os = "ios") {\n            return true;\n        }\n        metalfx_present()')
+          PY
+          python3 patch.py
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - name: Build the game library
+        run: scripts/build-apple.sh rust ios
+      - name: Build the app (unsigned)
+        run: |
+          brew install xcodegen
+          scripts/build-apple.sh project
+          xcodebuild -project apple/openOMSI.xcodeproj -scheme openOMSI-iOS \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build OPENOMSI_RUST_TARGET="$PWD/target" \
+            OPENOMSI_SKIP_RUST=1 CODE_SIGNING_ALLOWED=NO build
+      - name: Pack the ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/openOMSI.app Payload/
+          zip -qr openOMSI-joystick-framegen.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openOMSI-joystick-framegen
+          path: openOMSI-joystick-framegen.ipa
